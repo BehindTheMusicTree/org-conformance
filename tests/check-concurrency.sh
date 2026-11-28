@@ -139,6 +139,18 @@ rm "$FX/r/.github/workflows/publish.yml.bak"
 both "queue-all forbids cancellation" 1 "expected queue-all form"
 
 reset
+exemptions r '[{"workflow":"publish.yml","form":"queue-all","pending":true,"reason":"rollout"}]'
+mkdir -p "$FX/r/.github/workflows"
+both "pending queue-all allows missing workflow" 0 "ok   r"
+workflow r publish.yml <<'EOF'
+on: {workflow_dispatch: {}}
+jobs: {a: {runs-on: x, steps: [{run: "true"}]}}
+EOF
+both "pending queue-all allows dispatch-only workflow" 0 "ok   r"
+exemptions r '[{"workflow":"publish.yml","form":"queue","pending":true,"reason":"rollout"}]'
+both "pending is limited to queue-all" 1 "pending is only allowed"
+
+reset
 workflow r release.yml <<'EOF'
 on: {push: {}}
 concurrency:

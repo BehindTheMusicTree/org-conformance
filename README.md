@@ -47,7 +47,7 @@ Exemptions from the CI concurrency form are central, in [`exemptions.json`](exem
 }
 ```
 
-Unknown keys, a missing `reason` or `form`, duplicates and stale entries (missing workflow, no `push`/`pull_request` trigger, already a release caller) are violations. A stale entry is reported on the repository's own check; `--org` also reports entries of unknown or archived repositories.
+A `queue-all` exemption may set `pending: true` while the workflow is being rolled out; remove it once all target branches contain the push-triggered workflow. Unknown keys, a missing `reason` or `form`, duplicates and stale entries (missing workflow, no `push`/`pull_request` trigger, already a release caller) are violations. A stale entry is reported on the repository's own check; `--org` also reports entries of unknown or archived repositories.
 
 ## Command line
 

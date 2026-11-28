@@ -83,11 +83,12 @@ def entries($at):
   if type != "array" then "\($at) must be an array"
   elif any(.[]; type != "object") then "\($at) entries must be objects"
   else
-    (.[] | (keys - ["workflow", "form", "reason"])[] as $k | "\($at): unknown key \($k | tojson)"),
+    (.[] | (keys - ["workflow", "form", "reason", "pending"])[] as $k | "\($at): unknown key \($k | tojson)"),
     (.[] | select(((.workflow | nonblank) and (.reason | nonblank)) | not)
      | "\($at): entry \(tojson) needs a workflow and a nonblank reason"),
     (.[] | select((.form == "queue" or .form == "queue-all" or .form == "event") | not)
      | "\($at): entry \(tojson) needs form \"queue\", \"queue-all\" or \"event\""),
+    (.[] | select(has("pending") and (.pending != true or .form != "queue-all")) | "\($at): pending is only allowed as true on queue-all entries"),
     (group_by(.workflow)[] | select(length > 1) | "\($at): duplicate entry \(.[0].workflow)")
   end;
 if length != 1 or (.[0] | type) != "object" then "must hold a single JSON object"
@@ -152,7 +153,8 @@ def release_caller:
    else empty end),
 ($ex[] as $x
  | [$wfs[] | select(.file == $x.workflow)][0] as $w
- | if $w == null then "exemption \($x.workflow): no such workflow"
+ | if $x.pending == true and ($w == null or ($w.doc | ci_triggered | not)) then empty
+   elif $w == null then "exemption \($x.workflow): no such workflow"
    elif ($w.doc | ci_triggered | not) then "exemption \($x.workflow): not triggered by push or pull_request"
    elif ($w.doc | release_caller) then "exemption \($x.workflow): already a release by its uses: target"
    else empty end)
