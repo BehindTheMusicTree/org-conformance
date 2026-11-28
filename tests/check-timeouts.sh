@@ -25,6 +25,8 @@ jobs:
   owned: {uses: eXample/other/.github/workflows/build.yml@main}
 YAML
 check 0 'ok   demo' "${local_args[@]}"
+# The expression is workflow syntax passed literally to the YAML fixture.
+# shellcheck disable=SC2016
 for value in 0 -1 121 1.0 '"5"' true 'null' '"${{ inputs.minutes }}"'; do
   echo "  check: {runs-on: linux, timeout-minutes: $value}" >"$tmp/job"
   { echo 'jobs:'; cat "$tmp/job"; } >"$wf/bad.yml"
@@ -55,7 +57,9 @@ cat >"$GH" <<'STUB'
 #!/usr/bin/env bash
 case "$*" in
   *orgs/Example/repos*) echo demo ;;
-  *contents/.github/workflows) echo '[{"type":"file","name":"space name.yml","sha":"abc"}]' ;;
+  *contents/.github/workflows)
+    if [[ -n ${FULL_LIST:-} ]]; then jq -n '[range(1000) | {}]'; exit; fi
+    echo '[{"type":"file","name":"space name.yml","sha":"abc"}]' ;;
   *git/blobs/abc) [[ -z ${FAIL_API:-} ]] || exit 1; echo 'jobs: {job: {runs-on: linux}}' ;;
   *) exit 1 ;;
 esac
@@ -64,5 +68,6 @@ chmod +x "$GH"
 check 0 'space name.yml/job' --org
 echo '{"timeouts":{"exemptions":{"gone":[]}}}' >"$EXEMPTIONS_FILE"
 check 0 'unknown or archived repository' --org
+FULL_LIST=1 check 2 'incomplete workflow listing' --org
 FAIL_API=1 check 2 'cannot fetch demo/space name.yml' --org
 echo 'ok   timeout fixtures'

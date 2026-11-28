@@ -55,6 +55,8 @@ fi
 while IFS= read -r repo; do
   : >"$tmp/jobs"
   if "$gh" api "repos/$org/$repo/contents/.github/workflows" >"$tmp/list" 2>"$tmp/err"; then
+    # The Contents API caps a directory response at 1,000 entries.
+    jq -e 'type == "array" and length < 1000' "$tmp/list" >/dev/null || fail "incomplete workflow listing for $repo"
     jq -c '.[] | select(.type == "file" and (.name | test("\\.ya?ml$"))) | {name,sha}' "$tmp/list" >"$tmp/files" || fail "invalid listing for $repo"
     while IFS= read -r record; do
       file=$(jq -er .name <<<"$record") || fail "missing workflow name"
