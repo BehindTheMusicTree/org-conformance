@@ -14,6 +14,8 @@ shellcheck ./*.sh tests/*.sh
 ./check-concurrency.sh --config-only
 ./tests/check-concurrency.sh
 ./tests/check-issue-forms.sh
+./check-timeouts.sh --config-only
+./tests/check-timeouts.sh
 ```
 
 A change to a rule comes with a fixture in `tests/` covering both the accepted and the rejected case.
