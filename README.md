@@ -58,3 +58,23 @@ Unknown keys, a missing `reason` or `form`, duplicates and stale entries (missin
 ```
 
 `RULES_FILE` and `EXEMPTIONS_FILE` default to the files next to the script.
+
+### Workflow timeout report
+
+Run `./check-timeouts.sh --local <checkout> --repo <name>` to check every job with
+`runs-on` for a literal integer `timeout-minutes` from 1 through 120. Calls to
+local or organization-owned reusable workflows are checked in the repository
+that owns the called workflow. Calls outside the organization are reported.
+
+A longer runner job needs a central entry in `timeouts.exemptions` in
+`exemptions.json`, keyed by repository name. Each array entry has the form
+`{"workflow":"ci.yml","job":"build","max":180,"reason":"Full rebuild"}`.
+The check reports duplicate entries, entries with a blank reason, missing
+jobs and exemptions for jobs that no longer need a higher limit.
+
+Use `--config-only` to validate the timeout configuration. Use `--org` with a
+GitHub CLI token that can read every repository to scan the default branches
+of visible, non-archived repositories. A completed organization report exits
+zero even with findings. Local findings or invalid exemption entries exit 1.
+Usage and operational errors exit 2. The ruleset workflow does not invoke
+this report during rollout.

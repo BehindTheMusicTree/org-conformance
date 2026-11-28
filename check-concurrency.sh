@@ -92,7 +92,7 @@ def entries($at):
   end;
 if length != 1 or (.[0] | type) != "object" then "must hold a single JSON object"
 else .[0]
-  | ((keys - ["concurrency"])[] | "unknown top-level key \(tojson)"),
+  | ((keys - ["concurrency", "timeouts"])[] | "unknown top-level key \(tojson)"),
     (.concurrency
      | if type != "object" then "concurrency must be an object"
        else ((keys - ["exemptions"])[] | "unknown key concurrency.\(.)"),

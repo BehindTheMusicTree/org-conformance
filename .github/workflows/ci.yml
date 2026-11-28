@@ -31,3 +31,5 @@ jobs:
       - run: ./tests/check-concurrency.sh
 
       - run: ./tests/check-issue-forms.sh
+
+      - run: ./check-timeouts.sh --config-only && ./tests/check-timeouts.sh
