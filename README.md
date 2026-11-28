@@ -19,6 +19,7 @@ Organization-wide conformance checks of [BehindTheMusicTree](https://github.com/
 | CI | `<stem>-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) \|\| github.ref }}` | `${{ github.event_name == 'pull_request' }}` | default |
 | Event | `<stem>-${{ github.sha }}` | `false` | workflows in which any job calls a `release_workflows` entry of `rules.json` (the other jobs share its per-commit group); `event` exemptions |
 | Queue | `<stem>-${{ github.ref }}` | `false` | `queue` exemptions |
+| Queue all | `<stem>-${{ github.ref }}` | omitted, `queue: max` | `queue-all` exemptions |
 
 The CI group uses the PR number for every pull request event, including `closed`, and the full ref for pushes.
 

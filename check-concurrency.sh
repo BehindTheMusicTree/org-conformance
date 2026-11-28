@@ -86,8 +86,8 @@ def entries($at):
     (.[] | (keys - ["workflow", "form", "reason"])[] as $k | "\($at): unknown key \($k | tojson)"),
     (.[] | select(((.workflow | nonblank) and (.reason | nonblank)) | not)
      | "\($at): entry \(tojson) needs a workflow and a nonblank reason"),
-    (.[] | select((.form == "queue" or .form == "event") | not)
-     | "\($at): entry \(tojson) needs form \"queue\" or \"event\""),
+    (.[] | select((.form == "queue" or .form == "queue-all" or .form == "event") | not)
+     | "\($at): entry \(tojson) needs form \"queue\", \"queue-all\" or \"event\""),
     (group_by(.workflow)[] | select(length > 1) | "\($at): duplicate entry \(.[0].workflow)")
   end;
 if length != 1 or (.[0] | type) != "object" then "must hold a single JSON object"
@@ -134,15 +134,17 @@ def release_caller:
      ([$ex[] | select(.workflow == $w.file)][0]) as $x
      | (if ($w.doc | release_caller) or ($x != null and $x.form == "event")
       then {kind: "event", groups: ["\($s)-${{ github.sha }}"], cancel: false}
+      elif $x != null and $x.form == "queue-all"
+      then {kind: "queue-all", groups: ["\($s)-${{ github.ref }}"], queue: "max"}
       elif $x != null
       then {kind: "queue", groups: ["\($s)-${{ github.ref }}"], cancel: false}
       else {kind: "CI",
             groups: ["\($s)-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}"],
             cancel: "${{ github.event_name == 'pull_request' }}"} end) as $e
      | $w.doc.concurrency as $c
-     | "expected \($e.kind) form: group \($e.groups[0] | tojson), cancel-in-progress \($e.cancel | tojson)" as $want
+     | (if $e.kind == "queue-all" then "expected queue-all form: group \($e.groups[0] | tojson), queue \"max\"" else "expected \($e.kind) form: group \($e.groups[0] | tojson), cancel-in-progress \($e.cancel | tojson)" end) as $want
      | if $c == null then "\($w.file): no workflow-level concurrency (\($want))"
-       elif ($c | type) != "object" or all($e.groups[]; . != $c.group) or $c["cancel-in-progress"] != $e.cancel
+       elif ($c | type) != "object" or all($e.groups[]; . != $c.group) or (if $e.kind == "queue-all" then $c.queue != "max" or ($c["cancel-in-progress"] != null and $c["cancel-in-progress"] != false) else $c["cancel-in-progress"] != $e.cancel end)
        then "\($w.file): concurrency \($c | tojson) (\($want))"
        else empty end
    elif ($w.doc | triggers) == ["workflow_call"] and $w.doc.concurrency != null

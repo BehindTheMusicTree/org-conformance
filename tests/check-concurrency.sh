@@ -121,6 +121,24 @@ exemptions r '[{"workflow":"deploy.yml","form":"event","reason":"tags"}]'
 both "ref group on an event exemption is rejected" 1 "expected event form"
 
 reset
+workflow r publish.yml <<'EOF'
+on: {push: {}}
+concurrency:
+  group: publish-${{ github.ref }}
+  queue: max
+jobs: {a: {runs-on: x, steps: [{run: "true"}]}}
+EOF
+both "queue-all without exemption is rejected" 1 "expected CI form"
+exemptions r '[{"workflow":"publish.yml","form":"queue-all","reason":"publishes"}]'
+both "queue-all through exemption" 0 "ok   r"
+sed -i.bak 's/queue: max/queue: single/' "$FX/r/.github/workflows/publish.yml"
+rm "$FX/r/.github/workflows/publish.yml.bak"
+both "queue-all requires max" 1 "expected queue-all form"
+sed -i.bak 's/queue: single/queue: max\n  cancel-in-progress: true/' "$FX/r/.github/workflows/publish.yml"
+rm "$FX/r/.github/workflows/publish.yml.bak"
+both "queue-all forbids cancellation" 1 "expected queue-all form"
+
+reset
 workflow r release.yml <<'EOF'
 on: {push: {}}
 concurrency:
@@ -241,9 +259,9 @@ both "exemption without reason" 1 "needs a workflow and a nonblank reason"
 exemptions r '[{"workflow":"ci.yml","form":"queue","reason":"a"},{"workflow":"ci.yml","form":"queue","reason":"b"}]'
 both "duplicate exemption" 1 "duplicate entry ci.yml"
 exemptions r '[{"workflow":"ci.yml","reason":"x"}]'
-both "exemption without form" 1 'needs form "queue" or "event"'
+both "exemption without form" 1 'needs form "queue", "queue-all" or "event"'
 exemptions r '[{"workflow":"ci.yml","form":"ref","reason":"x"}]'
-both "exemption with invalid form" 1 'needs form "queue" or "event"'
+both "exemption with invalid form" 1 'needs form "queue", "queue-all" or "event"'
 exemptions r '"ci.yml"'
 both "repo exemptions not an array" 1 "concurrency.exemptions.r must be an array"
 exemptions r '["ci.yml"]'

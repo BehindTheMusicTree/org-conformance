@@ -1,6 +1,9 @@
 {
   "concurrency": {
     "exemptions": {
+      "grow-the-music-tree-api": [
+        {"workflow": "api-client-next.yml", "form": "queue-all", "reason": "Serializes npm prerelease publication without dropping queued candidates."}
+      ],
       "org-conformance": [
         {"workflow": "org-conformance.yml", "form": "queue", "reason": "A workflow enforced by an org ruleset must not cancel runs in progress."}
       ]
