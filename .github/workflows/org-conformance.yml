@@ -20,6 +20,7 @@ concurrency:
 
 jobs:
   org-conformance:
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - name: Check out target repository
