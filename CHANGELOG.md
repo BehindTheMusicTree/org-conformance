@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 release-please writes the entries from the conventional commit titles merged into `main`.
 
+## [1.2.0](https://github.com/BehindTheMusicTree/org-conformance/compare/v1.1.0...v1.2.0) (2026-12-02)
+
+
+### Features
+
+* **concurrency:** accept the release recovery group form ([#10](https://github.com/BehindTheMusicTree/org-conformance/issues/10)) ([a2f306b](https://github.com/BehindTheMusicTree/org-conformance/commit/a2f306bbd2aaea9f1004fd850bc5daba16d37d20))
+
 ## [1.1.0](https://github.com/BehindTheMusicTree/org-conformance/compare/v1.0.0...v1.1.0) (2026-11-28)
 
 
