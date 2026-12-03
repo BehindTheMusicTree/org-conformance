@@ -14,7 +14,11 @@ cat >"$GH" <<'STUB'
 query=""
 for a in "$@"; do [[ $a == query=* ]] && query=${a#query=}; done
 printf '%s\n' "$query" >>"$STUB_LOG"
-if [[ $query == *'repository(owner:'* ]]; then cat "$STUB_CALLEES"; else cat "$STUB_PAGES"; fi
+if [[ $query == *'repository(owner:'* ]]; then
+  cat "$STUB_CALLEES"
+  # Like gh, exit 1 after printing a partial response that carries `errors`.
+  ! jq -e 'has("errors")' "$STUB_CALLEES" >/dev/null || exit 1
+else cat "$STUB_PAGES"; fi
 STUB
 chmod +x "$GH"
 export STUB_LOG="$tmp/queries.log" STUB_PAGES="$tmp/pages.json" STUB_CALLEES="$tmp/callees.json"

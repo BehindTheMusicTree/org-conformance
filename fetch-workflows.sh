@@ -23,7 +23,8 @@ usage() { echo "usage: $0 --out <dir> [--branch <name>]..." >&2; exit 2; }
 die() { echo "FAIL $*" >&2; exit 2; }
 
 command -v jq >/dev/null || die "jq is required"
-yq --version 2>&1 | grep -q mikefarah || die "yq (mikefarah) is required"
+yq_version=$(yq --version 2>&1) || true
+[[ $yq_version == *mikefarah* ]] || die "yq (mikefarah) is required"
 
 out="" branches=()
 while [[ $# -gt 0 ]]; do
@@ -47,7 +48,14 @@ trap 'rm -rf "$tmp"' EXIT
 # GRAPHQL_TOLERATE_ERRORS=1 keeps `errors` for the caller (a callee the token cannot see is reported by name).
 graphql() { # <output file> <gh args...>
   local dest=$1; shift
-  $GH api graphql "$@" >"$dest" 2>"$tmp/err" || die "$ORG: GraphQL request failed: $(cat "$tmp/err")"
+  if ! $GH api graphql "$@" >"$dest" 2>"$tmp/err"; then
+    # gh exits 1 on a partial response (`data` plus `errors`) but still prints it: keep it when tolerated.
+    if [[ -n "${GRAPHQL_TOLERATE_ERRORS:-}" ]] && jq -e 'type == "object" and (.data | type == "object")' "$dest" >/dev/null 2>&1; then
+      echo "WARN $ORG: GraphQL errors: $(jq -c '.errors' "$dest")" >&2
+      return 0
+    fi
+    die "$ORG: GraphQL request failed: $(cat "$tmp/err")"
+  fi
   [[ -z "${GRAPHQL_TOLERATE_ERRORS:-}" ]] || return 0
   if jq -e '(if type == "array" then . else [.] end) | any(.[]; has("errors"))' "$dest" >/dev/null; then
     die "$ORG: GraphQL errors: $(jq -c '[(if type == "array" then .[] else . end) | .errors // empty]' "$dest")"
