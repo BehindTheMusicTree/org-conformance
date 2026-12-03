@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 release-please writes the entries from the conventional commit titles merged into `main`.
 
+## [1.3.0](https://github.com/BehindTheMusicTree/org-conformance/compare/v1.2.0...v1.3.0) (2026-12-03)
+
+
+### Features
+
+* audit the organization from a GraphQL workflow snapshot ([#13](https://github.com/BehindTheMusicTree/org-conformance/issues/13)) ([45abcca](https://github.com/BehindTheMusicTree/org-conformance/commit/45abcca876e6936504d7aed473914ea84860420d))
+
 ## [1.2.0](https://github.com/BehindTheMusicTree/org-conformance/compare/v1.1.0...v1.2.0) (2026-12-02)
 
 
