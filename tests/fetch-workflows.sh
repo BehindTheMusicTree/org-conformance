@@ -88,6 +88,15 @@ jq --argjson e "[$big]" '.[0].data.organization.repositories.nodes[0].head.entri
 expect "truncated workflow" 2 "alpha@main: cannot read ci.yml" --out "$tmp/out"
 
 reset_pages
+hostile=$(blob $'x\ty.yml' 'on: push')
+jq --argjson e "[$hostile]" '.[0].data.organization.repositories.nodes[0].head.entries=$e' "$STUB_PAGES" >"$tmp/e.json" && mv "$tmp/e.json" "$STUB_PAGES"
+expect "tab in a workflow name" 2 "invalid workflow file name" --out "$tmp/out"
+
+reset_pages
+echo '{"data":{"r1":null},"errors":[{"type":"NOT_FOUND","message":"no repo"}]}' >"$STUB_CALLEES"
+expect "callee repository not visible" 2 "cannot read reusable workflow Ext/wf/.github/workflows/r.yml@feature/x" --out "$tmp/out"
+
+reset_pages
 echo '{"data":{"r1":{"c1":null}}}' >"$STUB_CALLEES"
 expect "unreadable callee" 2 "cannot read reusable workflow Ext/wf/.github/workflows/r.yml@feature/x" --out "$tmp/out"
 

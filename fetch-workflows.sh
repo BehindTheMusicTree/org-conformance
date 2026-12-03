@@ -22,6 +22,9 @@ GH="${GH:-gh}"
 usage() { echo "usage: $0 --out <dir> [--branch <name>]..." >&2; exit 2; }
 die() { echo "FAIL $*" >&2; exit 2; }
 
+command -v jq >/dev/null || die "jq is required"
+yq --version 2>&1 | grep -q mikefarah || die "yq (mikefarah) is required"
+
 out="" branches=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -41,9 +44,11 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 # Pages of GraphQL responses -> fail on a transport or `errors` failure.
+# GRAPHQL_TOLERATE_ERRORS=1 keeps `errors` for the caller (a callee the token cannot see is reported by name).
 graphql() { # <output file> <gh args...>
   local dest=$1; shift
   $GH api graphql "$@" >"$dest" 2>"$tmp/err" || die "$ORG: GraphQL request failed: $(cat "$tmp/err")"
+  [[ -z "${GRAPHQL_TOLERATE_ERRORS:-}" ]] || return 0
   if jq -e '(if type == "array" then . else [.] end) | any(.[]; has("errors"))' "$dest" >/dev/null; then
     die "$ORG: GraphQL errors: $(jq -c '[(if type == "array" then .[] else . end) | .errors // empty]' "$dest")"
   fi
@@ -66,7 +71,7 @@ query="query(\$org:String!, \$endCursor:String) {
 }
 $wf_fragment"
 
-graphql "$tmp/pages.json" --paginate --slurp -F "org=$ORG" -f "query=$query"
+graphql "$tmp/pages.json" --paginate --slurp -f "org=$ORG" -f "query=$query"
 jq -e '[.[].data.organization.repositories.nodes] | add | length > 0' "$tmp/pages.json" >/dev/null 2>&1 \
   || die "$ORG: no repositories listed (check ORG and the token's access)"
 
@@ -76,7 +81,7 @@ jq -r --argjson branches "$branches_json" '
   def files($repo; $branch; $tree):
     "DIR\t\($repo)\t\($branch)",
     ( $tree.entries[]? | select(.type == "blob" and (.name | test("\\.ya?ml$")))
-      | if (.name | test("^\\.|/")) then "FAIL\t\($repo)@\($branch): invalid workflow file name \(.name)"
+      | if (.name | test("^\\.|[/\t\n\r]")) then "FAIL\t\($repo)@\($branch): invalid workflow file name \(.name)"
         elif (.object.isBinary or .object.isTruncated) then "FAIL\t\($repo)@\($branch): cannot read \(.name) (binary or truncated)"
         elif .object.text == null then "FAIL\t\($repo)@\($branch): cannot read \(.name)"
         else "FILE\t\($repo)\t\($branch)\t\(.name)\t\(.object.text | @base64)" end );
@@ -135,7 +140,7 @@ if [[ -s "$tmp/targets" ]]; then
     printf 'r%s\tc%s\t%s\n' "$ri" "$ci" "$uses" >>"$tmp/map"
   done <"$tmp/targets"
   q2+=" } }"
-  graphql "$tmp/callees.json" -f "query=$q2"
+  GRAPHQL_TOLERATE_ERRORS=1 graphql "$tmp/callees.json" -f "query=$q2"
   while IFS=$'\t' read -r ra ca uses; do
     text=$(jq -r --arg r "$ra" --arg c "$ca" '
       .data[$r][$c] as $o

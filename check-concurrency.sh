@@ -198,7 +198,7 @@ read_checkout() { # <dir> <repo> -> $tmp/workflows.json; return 2 on a parse fai
   : >"$tmp/docs.jsonl"
   shopt -s nullglob
   for path in "$dir"/.github/workflows/*.yml "$dir"/.github/workflows/*.yaml; do
-    parse_workflow "${path##*/}" "$path" || { echo "FAIL $repo: cannot parse ${path##*/}" >&2; return 2; }
+    parse_workflow "${path##*/}" "$path" || { shopt -u nullglob; echo "FAIL $repo: cannot parse ${path##*/}" >&2; return 2; }
   done
   shopt -u nullglob
   jq -cs . "$tmp/docs.jsonl" >"$tmp/workflows.json"
