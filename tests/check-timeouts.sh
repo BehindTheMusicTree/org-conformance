@@ -55,19 +55,23 @@ echo 'jobs: [' >"$wf/bad.yml"
 check 2 'cannot read demo/bad.yml' "${local_args[@]}"
 cat >"$GH" <<'STUB'
 #!/usr/bin/env bash
-case "$*" in
-  *orgs/Example/repos*) echo demo ;;
-  *contents/.github/workflows)
-    if [[ -n ${FULL_LIST:-} ]]; then jq -n '[range(1000) | {}]'; exit; fi
-    echo '[{"type":"file","name":"space name.yml","sha":"abc"}]' ;;
-  *git/blobs/abc) [[ -z ${FAIL_API:-} ]] || exit 1; echo 'jobs: {job: {runs-on: linux}}' ;;
-  *) exit 1 ;;
-esac
+# Stands in for `gh api graphql --paginate --slurp ...` (fetch-workflows.sh): repo `demo` with one workflow.
+[[ -z ${FAIL_API:-} ]] || exit 1
+jq -cn --argjson nodes "${NODES:-null}" '[{data:{organization:{repositories:{pageInfo:{hasNextPage:false,endCursor:null},nodes:$nodes}}}}]'
 STUB
 chmod +x "$GH"
+export NODES='[{"name":"demo","isEmpty":false,"defaultBranchRef":{"name":"main"},"head":{"entries":[{"name":"space name.yml","type":"blob","object":{"isBinary":false,"isTruncated":false,"text":"jobs: {job: {runs-on: linux}}\n"}}]}}]'
 check 0 'space name.yml/job' --org
 echo '{"timeouts":{"exemptions":{"gone":[]}}}' >"$EXEMPTIONS_FILE"
-check 0 'unknown or archived repository' --org
-FULL_LIST=1 check 2 'incomplete workflow listing' --org
-FAIL_API=1 check 2 'cannot fetch demo/space name.yml' --org
+check 0 'gone: exemptions: unknown or archived repository' --org
+config '[]'
+NODES='[]' check 2 'no repositories listed' --org
+FAIL_API=1 check 2 'GraphQL request failed' --org
+snap="$tmp/snap"
+mkdir -p "$snap/demo@main/.github/workflows" "$snap/bare@main/.github/workflows"
+printf 'demo\tmain\nbare\tmain\n' >"$snap/repos.tsv"
+echo 'jobs: {job: {runs-on: linux}}' >"$snap/demo@main/.github/workflows/ci.yml"
+check 0 'demo: ci.yml/job' --snapshot "$snap"
+check 0 'ok   bare' --snapshot "$snap"
+check 2 'usage:' --snapshot "$tmp/absent"
 echo 'ok   timeout fixtures'

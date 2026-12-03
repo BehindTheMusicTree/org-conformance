@@ -35,9 +35,10 @@
 #
 # Usage:
 #   check-concurrency.sh --local <dir> --repo <name>   checkout of one repo (pull request check)
-#   check-concurrency.sh --org                         default branch of every non-archived repo of ORG
+#   check-concurrency.sh --snapshot <dir>              default branch of every repo of a fetch-workflows.sh snapshot
+#   check-concurrency.sh --org                         fetch-workflows.sh snapshot of ORG, then --snapshot
 #   check-concurrency.sh --config-only                 RULES_FILE and EXEMPTIONS_FILE
-# Requires jq, and yq (mikefarah) except for --config-only. RULES_FILE and EXEMPTIONS_FILE default to the
+# Requires jq, and yq (mikefarah) except for --config-only; --org also needs fetch-workflows.sh next to this script. RULES_FILE and EXEMPTIONS_FILE default to the
 # files next to this script. GH overrides the `gh` command (fixtures).
 # Exit codes: 0 ok, 1 violation found, 2 API, tooling or usage failure.
 set -euo pipefail
@@ -48,7 +49,7 @@ RULES_FILE="${RULES_FILE:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/rules.js
 EXEMPTIONS_FILE="${EXEMPTIONS_FILE:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/exemptions.json}"
 GH="${GH:-gh}"
 
-usage() { echo "usage: $0 --local <dir> --repo <name> | --org | --config-only" >&2; exit 2; }
+usage() { echo "usage: $0 --local <dir> --repo <name> | --snapshot <dir> | --org | --config-only" >&2; exit 2; }
 
 mode="" local_dir="" repo_name=""
 case "${1:-}" in
@@ -57,6 +58,11 @@ case "${1:-}" in
     [[ "${3:-}" == "--repo" && -n "${4:-}" && -n "$local_dir" && $# -eq 4 ]] || usage
     repo_name=$4
     [[ -d "$local_dir" ]] || { echo "FAIL: $local_dir is not a directory" >&2; exit 2; }
+    ;;
+  --snapshot)
+    [[ $# -eq 2 && -n "${2:-}" ]] || usage
+    mode=snapshot local_dir=$2
+    [[ -f "$local_dir/repos.tsv" ]] || { echo "FAIL: $local_dir is not a workflows snapshot" >&2; exit 2; }
     ;;
   --org) [[ $# -eq 1 ]] || usage; mode=org ;;
   --config-only) [[ $# -eq 1 ]] || usage; mode=config ;;
@@ -187,45 +193,39 @@ evaluate() {
   fi
 }
 
-if [[ "$mode" == local ]]; then
+read_checkout() { # <dir> <repo> -> $tmp/workflows.json; return 2 on a parse failure
+  local dir=$1 repo=$2 path
   : >"$tmp/docs.jsonl"
   shopt -s nullglob
-  for path in "$local_dir"/.github/workflows/*.yml "$local_dir"/.github/workflows/*.yaml; do
-    parse_workflow "${path##*/}" "$path" || { echo "FAIL $repo_name: cannot parse ${path##*/}" >&2; exit 2; }
+  for path in "$dir"/.github/workflows/*.yml "$dir"/.github/workflows/*.yaml; do
+    parse_workflow "${path##*/}" "$path" || { echo "FAIL $repo: cannot parse ${path##*/}" >&2; return 2; }
   done
+  shopt -u nullglob
   jq -cs . "$tmp/docs.jsonl" >"$tmp/workflows.json"
+}
+
+if [[ "$mode" == local ]]; then
+  read_checkout "$local_dir" "$repo_name" || exit 2
   evaluate "$repo_name" "$tmp/workflows.json"
   ((errors)) && exit 2
   ((violations)) && exit 1
   exit 0
 fi
 
-fetch_workflows() { # <repo> -> JSON array of {file, doc}; return 2 on API failure
-  local repo=$1 names f
-  if ! $GH api "repos/$ORG/$repo/contents/.github/workflows" >"$tmp/list.json" 2>"$tmp/err"; then
-    grep -q 'HTTP 404' "$tmp/err" && { echo '[]'; return 0; }
-    echo "FAIL $repo: cannot list workflows: $(cat "$tmp/err")" >&2; return 2
-  fi
-  names=$(jq -r '.[]|select(.type=="file")|.name' "$tmp/list.json") \
-    || { echo "FAIL $repo: unexpected workflow listing" >&2; return 2; }
-  : >"$tmp/docs.jsonl"
-  for f in $names; do
-    case "$f" in *.yml | *.yaml) ;; *) continue ;; esac
-    $GH api -H "Accept: application/vnd.github.raw+json" "repos/$ORG/$repo/contents/.github/workflows/$f" >"$tmp/wf.yml" 2>"$tmp/err" \
-      || { echo "FAIL $repo: cannot read $f: $(cat "$tmp/err")" >&2; return 2; }
-    parse_workflow "$f" "$tmp/wf.yml" || { echo "FAIL $repo: cannot parse $f" >&2; return 2; }
-  done
-  jq -cs . "$tmp/docs.jsonl"
-}
+snapshot=$local_dir
+if [[ "$mode" == org ]]; then
+  snapshot="$tmp/snapshot"
+  ORG="$ORG" GH="$GH" "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fetch-workflows.sh" --out "$snapshot" || exit 2
+fi
+[[ -s "$snapshot/repos.tsv" ]] || { echo "FAIL $ORG: no repositories listed (check ORG and the token's access)" >&2; exit 2; }
 
-repos=$($GH repo list "$ORG" --limit 500 --no-archived --json name --jq '.[].name' 2>"$tmp/err") \
-  || { echo "FAIL $ORG: cannot list repos: $(cat "$tmp/err")" >&2; exit 2; }
-[[ -n "$repos" ]] || { echo "FAIL $ORG: no repositories listed (check ORG and the token's access)" >&2; exit 2; }
-
-for repo in $repos; do
-  if ! fetch_workflows "$repo" >"$tmp/workflows.json"; then errors=1; continue; fi
+repos=""
+while IFS=$'\t' read -r repo branch; do
+  repos+="$repo"$'\n'
+  [[ -n "$branch" ]] || { evaluate "$repo" <(echo '[]'); continue; }
+  if ! read_checkout "$snapshot/$repo@$branch" "$repo"; then errors=1; continue; fi
   evaluate "$repo" "$tmp/workflows.json"
-done
+done <"$snapshot/repos.tsv"
 
 exempted=$(jq -r '.concurrency.exemptions | keys[]' "$EXEMPTIONS_FILE") \
   || { echo "FAIL $ORG: cannot read exemptions" >&2; exit 2; }

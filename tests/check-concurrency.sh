@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Offline fixtures for check-concurrency.sh. Each fixture repo is a directory of $FX shaped
-# like a checkout: --local reads it directly, --org reads it through a stub that replaces `gh`.
+# like a checkout: --local reads it directly, --snapshot reads all of them as a fetch-workflows.sh snapshot,
+# and --org runs the fetcher through a stub that replaces `gh`.
 set -euo pipefail
 project="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp=$(mktemp -d)
@@ -9,21 +10,12 @@ export FX="$tmp/fx"
 
 cat > "$tmp/stub.sh" <<'EOF'
 #!/usr/bin/env bash
-# Serves `gh repo list` (repos = directories of $FX) and `gh api repos/<org>/<repo>/contents/<path>`.
-# STUB_FAIL fails every call; STUB_FAIL_PATH fails calls whose path contains it.
+# Stands in for `gh api graphql --paginate --slurp ...` (fetch-workflows.sh) with one repository `r`
+# whose default branch holds an `ok.yml` workflow. STUB_FAIL fails the call; STUB_EMPTY lists no repository.
 [[ -n "${STUB_FAIL:-}" ]] && { echo "HTTP 500" >&2; exit 1; }
-if [[ "$1" == "repo" ]]; then ls "$FX"; exit 0; fi
-path=${!#}
-[[ -n "${STUB_FAIL_PATH:-}" && "$path" == *"$STUB_FAIL_PATH"* ]] && { echo "HTTP 500" >&2; exit 1; }
-repo=$(cut -d/ -f3 <<<"$path")
-target="$FX/$repo/${path#repos/*/*/contents/}"
-if [[ -d "$target" ]]; then
-  ls "$target" | jq -R '{name:., type:"file"}' | jq -s .
-elif [[ -f "$target" ]]; then
-  cat "$target"
-else
-  echo "gh: Not Found (HTTP 404)" >&2; exit 1
-fi
+nodes='[{"name":"r","isEmpty":false,"defaultBranchRef":{"name":"main"},"head":{"entries":[{"name":"ok.yml","type":"blob","object":{"isBinary":false,"isTruncated":false,"text":"on: {pull_request: {}}\nconcurrency:\n  group: ok-${{ github.event_name == '"'"'pull_request'"'"' && format('"'"'pr-{0}'"'"', github.event.pull_request.number) || github.ref }}\n  cancel-in-progress: ${{ github.event_name == '"'"'pull_request'"'"' }}\njobs: {a: {runs-on: x, steps: [{run: \"true\"}]}}\n"}}]}}]'
+[[ -n "${STUB_EMPTY:-}" ]] && nodes='[]'
+jq -cn --argjson nodes "$nodes" '[{data:{organization:{repositories:{pageInfo:{hasNextPage:false,endCursor:null},nodes:$nodes}}}}]'
 EOF
 chmod +x "$tmp/stub.sh"
 
@@ -51,10 +43,22 @@ run_case() {
     echo "ok   $label"
   fi
 }
+# snapshot: expose $FX as a snapshot of the org, every repo on its default branch main
+snapshot() {
+  rm -rf "$tmp/snap"; mkdir -p "$tmp/snap"
+  local d
+  : >"$tmp/snap/repos.tsv"
+  for d in "$FX"/*/; do
+    [[ -d "$d" ]] || continue
+    printf '%s\tmain\n' "$(basename "$d")" >>"$tmp/snap/repos.tsv"
+    cp -R "$d" "$tmp/snap/$(basename "$d")@main"
+  done
+}
 # both <label> <expected-exit> <needle> [repo]: run the case against the org and against the repo's checkout
 both() {
   local repo=${4:-r}
-  run_case "$1 (org)" "$2" "$3" --org
+  snapshot
+  run_case "$1 (snapshot)" "$2" "$3" --snapshot "$tmp/snap"
   run_case "$1 (local)" "$2" "$3" --local "$FX/$repo" --repo "$repo"
 }
 # workflow <repo> <file>: write a workflow (stdin) for the repo; the repo is created on first use
@@ -299,16 +303,19 @@ mkdir -p "$FX/s"
 exemptions s '[{"workflow":"deploy.yml","form":"queue","reason":"x"}]'
 run_case "another repo's exemption does not apply" 1 "r: deploy.yml: concurrency" --local "$FX/r" --repo r
 exemptions gone '[{"workflow":"deploy.yml","form":"queue","reason":"x"}]'
-run_case "exemptions of an unknown or archived repo are stale" 1 "FAIL gone: exemptions: unknown or archived repository" --org
+snapshot
+run_case "exemptions of an unknown or archived repo are stale" 1 "FAIL gone: exemptions: unknown or archived repository" --snapshot "$tmp/snap"
 rm "$FX/r/.github/workflows/deploy.yml"
 exemptions r ''
 
-STUB_FAIL=1 run_case "API failure" 2 "cannot list repos" --org
-mkdir -p "$tmp/no-repos"
-FX="$tmp/no-repos" run_case "an empty repository list fails" 2 "no repositories listed" --org
+run_case "--org fetches then checks the snapshot" 0 "ok   r" --org
+STUB_FAIL=1 run_case "API failure" 2 "GraphQL request failed" --org
+STUB_EMPTY=1 run_case "an empty repository list fails" 2 "no repositories listed" --org
+run_case "--snapshot without a snapshot" 2 "is not a workflows snapshot" --snapshot "$tmp/absent"
 
 rules '{"release_workflows":["o/w/x.yml@v1"],"agent_config":{"repo":"o/a","tag":"v1","sha":"0123456789abcdef0123456789abcdef01234567"}}'
-run_case "release_workflows with @ref" 1 "without @ref" --org
+snapshot
+run_case "release_workflows with @ref" 1 "without @ref" --snapshot "$tmp/snap"
 rules '{"release_workflows":[],"agent_config":{"repo":"o/a","tag":"v1","sha":"v1"}}'
 run_case "agent_config with an invalid sha" 1 "agent_config needs" --config-only
 rules "$BASE_RULES"

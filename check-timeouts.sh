@@ -5,10 +5,11 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 config=${EXEMPTIONS_FILE:-$root/exemptions.json}
 org=${ORG:-BehindTheMusicTree}
 gh=${GH:-gh}
-usage() { echo "usage: $0 --local <dir> --repo <name> | --org | --config-only" >&2; exit 2; }
+usage() { echo "usage: $0 --local <dir> --repo <name> | --snapshot <dir> | --org | --config-only" >&2; exit 2; }
 fail() { echo "ERROR: $*" >&2; exit 2; }
 case "${1:-}" in
   --local) [[ $# == 4 && $3 == --repo && -n $4 && -d $2 ]] || usage ;;
+  --snapshot) [[ $# == 2 && -f $2/repos.tsv ]] || usage ;;
   --org|--config-only) [[ $# == 1 ]] || usage ;;
   *) usage ;;
 esac
@@ -40,34 +41,34 @@ report() {
 }
 
 : >"$tmp/jobs"
-if [[ $1 == --local ]]; then
-  repo=$4
+read_checkout() { # <dir> <repo>
+  local path
+  repo=$2
+  : >"$tmp/jobs"
   shopt -s nullglob dotglob
-  for path in "$2"/.github/workflows/*.{yml,yaml}; do
+  for path in "$1"/.github/workflows/*.{yml,yaml}; do
     [[ -f $path ]] && parse "${path##*/}" "$path"
   done
+  shopt -u nullglob dotglob
   report
+}
+if [[ $1 == --local ]]; then
+  read_checkout "$2" "$4"
   exit "$violations"
 fi
 
-"$gh" api --paginate "orgs/$org/repos?type=all&per_page=100" --jq '.[] | select(.archived == false) | .name' >"$tmp/repos" || fail "cannot list $org repositories"
-[[ -s $tmp/repos ]] || fail "no visible repositories in $org"
-while IFS= read -r repo; do
-  : >"$tmp/jobs"
-  if "$gh" api "repos/$org/$repo/contents/.github/workflows" >"$tmp/list" 2>"$tmp/err"; then
-    # The Contents API caps a directory response at 1,000 entries.
-    jq -e 'type == "array" and length < 1000' "$tmp/list" >/dev/null || fail "incomplete workflow listing for $repo"
-    jq -c '.[] | select(.type == "file" and (.name | test("\\.ya?ml$"))) | {name,sha}' "$tmp/list" >"$tmp/files" || fail "invalid listing for $repo"
-    while IFS= read -r record; do
-      file=$(jq -er .name <<<"$record") || fail "missing workflow name"
-      sha=$(jq -er .sha <<<"$record") || fail "missing blob SHA"
-      "$gh" api -H 'Accept: application/vnd.github.raw+json' "repos/$org/$repo/git/blobs/$sha" >"$tmp/workflow" || fail "cannot fetch $repo/$file"
-      parse "$file" "$tmp/workflow"
-    done <"$tmp/files"
-  elif ! grep -q 'HTTP 404' "$tmp/err"; then fail "cannot list workflows in $repo: $(cat "$tmp/err")"; fi
-  report
-done <"$tmp/repos"
+snapshot=${2:-}
+if [[ $1 == --org ]]; then
+  snapshot=$tmp/snapshot
+  ORG=$org GH=$gh "$root/fetch-workflows.sh" --out "$snapshot" || exit 2
+fi
+[[ -s $snapshot/repos.tsv ]] || fail "no visible repositories in $org"
+while IFS=$'\t' read -r repo branch; do
+  if [[ -n $branch ]]; then read_checkout "$snapshot/$repo@$branch" "$repo"; else : >"$tmp/jobs"; report; fi
+done <"$snapshot/repos.tsv"
 jq -r '.timeouts.exemptions | keys[]' "$config" >"$tmp/exempted" || fail "cannot read exemption owners"
 while IFS= read -r repo; do
-  grep -Fqx -- "$repo" "$tmp/repos" || echo "FAIL $repo: exemptions: unknown or archived repository"
+  cut -f1 "$snapshot/repos.tsv" | grep -Fqx -- "$repo" || echo "FAIL $repo: exemptions: unknown or archived repository"
 done <"$tmp/exempted"
+# Like the former REST --org, the org-wide modes report violations without failing the run.
+exit 0
