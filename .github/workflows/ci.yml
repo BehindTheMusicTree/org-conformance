@@ -29,6 +29,8 @@ jobs:
 
       - run: ./check-concurrency.sh --config-only
 
+      - run: ./tests/fetch-workflows.sh
+
       - run: ./tests/check-concurrency.sh
 
       - run: ./tests/check-issue-forms.sh

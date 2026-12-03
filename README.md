@@ -54,12 +54,28 @@ Unknown keys, a missing `reason` or `form`, duplicates and stale entries (missin
 
 ```bash
 ./check-concurrency.sh --local <checkout> --repo <name>   # one checkout
-./check-concurrency.sh --org                              # default branch of every non-archived repository
+./check-concurrency.sh --snapshot <dir>                   # default branch of every repository of a snapshot
+./check-concurrency.sh --org                              # fetch a snapshot of the organization, then --snapshot
 ./check-concurrency.sh --config-only                      # validate rules.json and exemptions.json
 ./check-issue-forms.sh --local <checkout> --repo <name>
 ```
 
 `RULES_FILE` and `EXEMPTIONS_FILE` default to the files next to the script.
+
+### Workflow snapshot
+
+`./fetch-workflows.sh --out <dir> [--branch <name>]...` reads the workflows of every non-archived
+repository of `ORG` through GraphQL (one point for the whole organization, no REST call) and writes:
+
+- `meta.json`: the organization and the requested `--branch` values;
+- `repos.tsv`: `<repo>\t<default branch>`, sorted (the branch is empty for an empty repository);
+- `<repo>@<branch>/.github/workflows/<file>`: the default branch and each `--branch` the repository has;
+- `callees/<owner>/<repo>/<ref @uri>/<path>`: the external reusable workflows they call.
+
+`<dir>` must be absent or empty. A truncated or binary workflow, a GraphQL error or an unreadable
+reusable workflow exits 2. `--org` of `check-concurrency.sh` and `check-timeouts.sh` is
+`fetch-workflows.sh` followed by `--snapshot`; fetch once and pass `--snapshot` to run several audits on
+the same data.
 
 ### Workflow timeout report
 
@@ -76,7 +92,8 @@ jobs and exemptions for jobs that no longer need a higher limit.
 
 Use `--config-only` to validate the timeout configuration. Use `--org` with a
 GitHub CLI token that can read every repository to scan the default branches
-of visible, non-archived repositories. A completed organization report exits
+of visible, non-archived repositories, or `--snapshot <dir>` to scan a snapshot
+written by `fetch-workflows.sh`. A completed organization report exits
 zero even with findings. Local findings or invalid exemption entries exit 1.
 Usage and operational errors exit 2. The ruleset workflow does not invoke
 this report during rollout.
