@@ -16,6 +16,8 @@
 #                 dispatch cannot replace the pending push run of main's head.
 #   Queue form:   group: <stem>-${{ github.ref }}
 #                 cancel-in-progress: false
+# The event form also requires that its push trigger name exactly one branch or tag pattern: with several
+# refs, two runs of the same commit on different refs share a group and one would replace the other.
 # With a ref group, GitHub keeps one pending run and replaces it with the next one. release-tag only
 # validates `before..after` of the run it is called from, so a version bump carried by a replaced run
 # would never be tagged. The event form gives each push its own group: nothing is cancelled or
@@ -135,6 +137,15 @@ trap 'rm -rf "$tmp"' EXIT
 read -r -d '' ANALYSIS <<'JQ' || true
 def triggers: (.on // .["true"] // {})
   | if type == "string" then [.] elif type == "array" then . elif type == "object" then keys else [] end;
+# "absent": no push trigger; "all": push without a branch or tag filter; "one": exactly one pattern; "many": several.
+def push_filter:
+  (.on // .["true"] // {}) as $on
+  | if ($on | type) == "object" and ($on | has("push")) then
+      if ($on.push | type) != "object" or ($on.push | has("branches-ignore") or has("tags-ignore")) then "all"
+      elif ((($on.push.branches // []) + ($on.push.tags // [])) | length) == 1 then "one"
+      else "many" end
+    elif (triggers | index("push")) != null then "all"
+    else "absent" end;
 def ci_triggered: triggers | any(. == "push" or . == "pull_request");
 def stem: sub("\\.ya?ml$"; "");
 def recovers:
@@ -157,10 +168,13 @@ def release_caller:
             cancel: "${{ github.event_name == 'pull_request' }}"} end) as $e
      | $w.doc.concurrency as $c
      | "expected \($e.kind) form: group \($e.groups[0] | tojson), cancel-in-progress \($e.cancel | tojson)" as $want
-     | if $c == null then "\($w.file): no workflow-level concurrency (\($want))"
-       elif ($c | type) != "object" or all($e.groups[]; . != $c.group) or $c["cancel-in-progress"] != $e.cancel
-       then "\($w.file): concurrency \($c | tojson) (\($want))"
-       else empty end
+     | (if $c == null then "\($w.file): no workflow-level concurrency (\($want))"
+        elif ($c | type) != "object" or all($e.groups[]; . != $c.group) or $c["cancel-in-progress"] != $e.cancel
+        then "\($w.file): concurrency \($c | tojson) (\($want))"
+        else empty end),
+       (if $e.kind == "event" and (($w.doc | push_filter) as $p | $p == "all" or $p == "many")
+        then "\($w.file): event form needs a push trigger on exactly one branch or tag pattern"
+        else empty end)
    elif ($w.doc | triggers) == ["workflow_call"] and $w.doc.concurrency != null
    then "\($w.file): reusable workflow declares workflow-level concurrency, which collides with its callers (declare it in the callers)"
    else empty end),
