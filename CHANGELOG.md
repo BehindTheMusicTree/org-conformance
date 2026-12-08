@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 release-please writes the entries from the conventional commit titles merged into `main`.
 
+## [1.4.0](https://github.com/BehindTheMusicTree/org-conformance/compare/v1.3.0...v1.4.0) (2026-12-08)
+
+
+### Features
+
+* **concurrency:** require the event form to name one push ref ([#20](https://github.com/BehindTheMusicTree/org-conformance/issues/20)) ([2ee6534](https://github.com/BehindTheMusicTree/org-conformance/commit/2ee65344c9414f2b140d968ade3b7ded07230cec))
+
 ## [1.3.0](https://github.com/BehindTheMusicTree/org-conformance/compare/v1.2.0...v1.3.0) (2026-12-03)
 
 
