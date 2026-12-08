@@ -7,7 +7,7 @@
   ],
   "agent_config": {
     "repo": "BehindTheMusicTree/agent-config-public",
-    "tag": "v3.6.0",
-    "sha": "c155f3074edc2fc25f6bce743df687aed08fc967"
+    "tag": "v6.11.0",
+    "sha": "a25ef3dcb66af97582df1c7d9419c1770046d67b"
   }
 }
