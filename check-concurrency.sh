@@ -137,13 +137,17 @@ trap 'rm -rf "$tmp"' EXIT
 read -r -d '' ANALYSIS <<'JQ' || true
 def triggers: (.on // .["true"] // {})
   | if type == "string" then [.] elif type == "array" then . elif type == "object" then keys else [] end;
-# "absent": no push trigger; "all": push without a branch or tag filter; "one": exactly one pattern; "many": several.
+# A pattern may be written as a scalar or a list.
+def patterns: if . == null then [] elif type == "array" then . else [.] end;
+# "absent": no push trigger; "all": push without a branch or tag pattern (unfiltered, or paths only);
+# "one": exactly one pattern; "many": several.
 def push_filter:
   (.on // .["true"] // {}) as $on
   | if ($on | type) == "object" and ($on | has("push")) then
       if ($on.push | type) != "object" or ($on.push | has("branches-ignore") or has("tags-ignore")) then "all"
-      elif ((($on.push.branches // []) + ($on.push.tags // [])) | length) == 1 then "one"
-      else "many" end
+      else ((($on.push.branches | patterns) + ($on.push.tags | patterns)) | length)
+        | if . == 1 then "one" elif . == 0 then "all" else "many" end
+      end
     elif (triggers | index("push")) != null then "all"
     else "absent" end;
 def ci_triggered: triggers | any(. == "push" or . == "pull_request");
