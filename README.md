@@ -22,6 +22,8 @@ Organization-wide conformance checks of [BehindTheMusicTree](https://github.com/
 
 A workflow of the Event form that declares a `release-commit` input under `workflow_dispatch` (recovery of a release push that produced no run) uses `<stem>-${{ inputs.release-commit || github.sha }}` instead; the plain `<stem>-${{ github.sha }}` stays accepted. The group is keyed on the replayed commit, so a dispatch cannot replace the pending push run of the head of `main`.
 
+The Event form requires a `push` trigger that names exactly one branch or tag pattern (no `branches-ignore`/`tags-ignore`, no unfiltered push). Two refs would let the same commit land in one group from two pushes, and a pending run on one ref would be replaced by the other.
+
 The CI group uses the PR number for every pull request event, including `closed`, and the full ref for pushes.
 
 Deploy and publication workflows without a `pull_request` trigger use the CI form: for push runs it resolves to `<stem>-${{ github.ref }}` without cancellation, so runs of a ref are serialized and never cancelled.

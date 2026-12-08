@@ -126,7 +126,7 @@ both "ref group on an event exemption is rejected" 1 "expected event form"
 
 reset
 workflow r release.yml <<'EOF'
-on: {push: {}}
+on: {push: {branches: [main]}}
 concurrency:
   group: release-${{ github.sha }}
   cancel-in-progress: false
@@ -147,7 +147,7 @@ concurrency:
 jobs: {tag: {uses: o/w/.github/workflows/release-tag.yml@abc}}
 EOT
 }
-RECOVERY_ON='{push: {}, workflow_dispatch: {inputs: {release-commit: {type: string, required: true}}}}'
+RECOVERY_ON='{push: {branches: [main]}, workflow_dispatch: {inputs: {release-commit: {type: string, required: true}}}}'
 recovery_workflow "$RECOVERY_ON" 'inputs.release-commit || github.sha'
 both "recovery group with the release-commit input" 0 "ok   r"
 recovery_workflow "$RECOVERY_ON" 'github.sha'
@@ -162,7 +162,7 @@ both "recovery group with list triggers is rejected" 1 "expected event form"
 
 reset
 workflow r release.yml <<'EOF'
-on: {push: {}}
+on: {push: {branches: [main]}}
 concurrency:
   group: release-${{ github.sha }}
   cancel-in-progress: false
@@ -186,7 +186,7 @@ both "ref group on a release caller is rejected" 1 "expected event form"
 
 reset
 workflow r release.yml <<'EOF'
-on: {push: {}}
+on: {push: {branches: [main]}}
 concurrency:
   group: release-${{ github.sha }}
   cancel-in-progress: false
@@ -201,7 +201,7 @@ both "mixed jobs with a sha group are a release caller" 0 "ok   r"
 
 reset
 workflow r release.yml <<'EOF'
-on: {push: {}}
+on: {push: {branches: [main]}}
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
@@ -216,7 +216,7 @@ both "mixed jobs with a ref group are rejected" 1 "expected event form"
 
 reset
 workflow r release.yml <<'EOF'
-on: {push: {}}
+on: {push: {branches: [main]}}
 concurrency:
   group: release-${{ github.sha }}
   cancel-in-progress: false
@@ -323,6 +323,44 @@ run_case "--config-only skips GitHub" 0 "ok   " --config-only
 exemptions r '[{"workflow":"ci.yml","form":"queue"}]'
 run_case "--config-only validates the exemptions" 1 "needs a workflow and a nonblank reason" --config-only
 exemptions r ''
+ev_release() { # <on>: a release caller with the event form
+  reset
+  workflow r release.yml <<EOT
+on: $1
+concurrency:
+  group: release-\${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  tag:
+    uses: o/w/.github/workflows/release-tag.yml@abc123
+EOT
+}
+ev_release "{push: {branches: [main, develop]}}"
+both "event form with two push branches is rejected" 1 "exactly one branch or tag pattern"
+ev_release "{push: {}}"
+both "event form with unfiltered push is rejected" 1 "exactly one branch or tag pattern"
+ev_release "{push: {branches: [main], tags: ['v*']}}"
+both "event form with a branch and a tag pattern is rejected" 1 "exactly one branch or tag pattern"
+ev_release "{push: {branches-ignore: [wip]}}"
+both "event form with branches-ignore is rejected" 1 "exactly one branch or tag pattern"
+ev_release "{push: {tags: ['v[0-9]*']}}"
+both "event form on a single tag pattern" 0 "ok   r"
+ev_release "{push: {branches: main}}"
+both "event form with a scalar branch" 0 "ok   r"
+ev_release "{push: {paths: ['src/**']}}"
+both "event form with a paths-only push is rejected" 1 "exactly one branch or tag pattern"
+ev_release "[push]"
+both "event form with a bare push list is rejected" 1 "exactly one branch or tag pattern"
+reset
+workflow r ci.yml <<'EOF'
+on: {push: {branches: [main, develop]}, pull_request: {}}
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs: {a: {runs-on: x, steps: [{run: "true"}]}}
+EOF
+both "CI form is not limited to one push ref" 0 "ok   r"
+
 run_case "--config-only takes no argument" 2 "usage:" --config-only "$tmp/exemptions.json"
 "$project/check-concurrency.sh" --config-only >/dev/null \
   || { echo "FAIL shipped rules.json or exemptions.json is invalid" >&2; failed=1; }
