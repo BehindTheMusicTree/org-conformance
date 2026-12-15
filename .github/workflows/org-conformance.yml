@@ -4,6 +4,7 @@
 # - Agent instructions: AGENTS.md/CLAUDE.md adapters checked by the agent-config engine pinned in rules.json.
 # - Workflow concurrency: check-concurrency.sh, with the exemptions of exemptions.json.
 # - Shared issue forms: check-issue-forms.sh; only .github keeps issue templates.
+# - Workflow timeouts: check-timeouts.sh, with the exemptions of exemptions.json.
 # Ruleset workflows support only these triggers, ignore their filters and must not cancel runs in progress.
 name: Org conformance
 
@@ -57,3 +58,8 @@ jobs:
         env:
           REPO: ${{ github.event.repository.name }}
         run: conformance/check-issue-forms.sh --local target --repo "$REPO"
+      - name: Workflow timeouts
+        if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
+        env:
+          REPO: ${{ github.event.repository.name }}
+        run: conformance/check-timeouts.sh --local target --repo "$REPO"
