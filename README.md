@@ -4,7 +4,7 @@ Organization-wide conformance checks of [BehindTheMusicTree](https://github.com/
 
 ## Checks
 
-[`.github/workflows/org-conformance.yml`](.github/workflows/org-conformance.yml) runs on pull requests and merge groups. Its single job, `org-conformance`, reports three findings (all run even when one fails). Scripts, rules and exemptions are read at the workflow's own commit (`job.workflow_sha`), so the release pinned by the ruleset selects them.
+[`.github/workflows/org-conformance.yml`](.github/workflows/org-conformance.yml) runs on pull requests and merge groups. Its single job, `org-conformance`, reports four findings (all run even when one fails). Scripts, rules and exemptions are read at the workflow's own commit (`job.workflow_sha`), so the release pinned by the ruleset selects them.
 
 ### Agent instructions
 
@@ -115,5 +115,5 @@ GitHub CLI token that can read every repository to scan the default branches
 of visible, non-archived repositories, or `--snapshot <dir>` to scan a snapshot
 written by `fetch-workflows.sh`. A completed organization report exits
 zero even with findings. Local findings or invalid exemption entries exit 1.
-Usage and operational errors exit 2. The ruleset workflow does not invoke
-this report during rollout.
+Usage and operational errors exit 2. The ruleset workflow runs
+`check-timeouts.sh --local` on each repository's checkout.
