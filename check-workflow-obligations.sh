@@ -14,12 +14,15 @@ evaluator_error() { echo "ERROR evaluator: $*" >&2; exit 2; }
 [[ $# == 8 && $1 == --local && $3 == --repo && $5 == --branch && $7 == --manifest ]] || usage
 target=$2 repo=$4 branch=$6 manifest=$8
 [[ -d $target && -n $repo && -n $branch && -f $manifest ]] || usage
+for tool in jq yq shasum; do
+  command -v "$tool" >/dev/null || { echo "ERROR tool: missing $tool" >&2; exit 2; }
+done
 
 tmp=$(mktemp -d) || exit 2
 trap 'rm -rf "$tmp"' EXIT
 
 # Snapshot first: the manifest must be the one this checkout's rules.json pins.
-# shellcheck disable=SC1091 # sourced by path; checks/policy-pin.sh is linted with shellcheck -x
+# shellcheck disable=SC1091 # sourced by path; checks/policy-pin.sh is linted by the CI shellcheck step
 source "$root/checks/policy-pin.sh"
 reason=$(verify_policy_pin "$root/rules.json" "$manifest") || policy_error "$reason"
 manifest_json=$(jq -c . "$manifest") || policy_error "manifest is not JSON"
@@ -48,6 +51,8 @@ elif [[ -e $ci ]]; then
     graph_error=".github/workflows/ci.yml is not a regular file"
   elif ! workflow=$(yq -o=json 'explode(.)' "$ci" 2>/dev/null); then
     graph_error="cannot parse .github/workflows/ci.yml"
+  elif [[ $(jq -s length <<<"$workflow") != 1 ]]; then
+    graph_error=".github/workflows/ci.yml must hold exactly one YAML document"
   elif ! graph=$(jq -c --arg file .github/workflows/ci.yml -f "$root/checks/workflow-graph.jq" \
       <<<"$workflow" 2>"$tmp/graph.err"); then
     graph=null
@@ -55,10 +60,12 @@ elif [[ -e $ci ]]; then
   fi
   [[ -n $graph ]] || graph=null
 fi
+# A file, not an argument: a large normalized graph exceeds the argument size limit.
+printf '%s\n' "$graph" >"$tmp/graph.json"
 
 input=$(jq -cn --argjson m "$manifest_json" --arg repo "$repo" --arg branch "$branch" \
-  --argjson graph "$graph" --arg graph_error "$graph_error" \
-  '{manifest: $m, repo: $repo, branch: $branch, graph: $graph,
+  --slurpfile graph "$tmp/graph.json" --arg graph_error "$graph_error" \
+  '{manifest: $m, repo: $repo, branch: $branch, graph: $graph[0],
     graph_error: (if $graph_error == "" then null else $graph_error end)}') ||
   evaluator_error "cannot build the input for $repo@$branch"
 rows=$(jq -r -f "$root/checks/workflow-obligations.jq" <<<"$input") ||

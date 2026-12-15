@@ -25,7 +25,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - run: shellcheck ./*.sh tests/*.sh
+      - run: shellcheck ./*.sh checks/*.sh tests/*.sh
 
       - run: ./check-concurrency.sh --config-only
 

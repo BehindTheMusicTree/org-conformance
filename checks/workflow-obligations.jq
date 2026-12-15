@@ -61,7 +61,7 @@ def command_ok: test("^[A-Za-z0-9_./=:@+,%-]+( +[A-Za-z0-9_./=:@+,%-]+)*$");
 def tokens: [splits(" +")] | map(select(length > 0));
 def step_ok:
   ((.run | type) == "string") and (.run | command_text | command_ok) and (.continue_on_error != true)
-  and (.if == null) and (.shell == null) and (.uses == null) and (.with == null);
+  and (.if == null) and (.shell == null) and (.working_directory == null) and (.uses == null) and (.with == null);
 
 # Input: a rule. $id is the rule's build id, null for commands (their flags never take an id).
 def flag_present($toks; $f; $id):
@@ -100,11 +100,18 @@ def routing_ok($role; $jobs; $m; $rec; $scope):
   end;
 
 def job_ok($role; $jobs; $m; $rec; $scope):
-  (.continue_on_error != true) and (.dynamic_strategy | not) and (.strategy_matrix | not) and (.uses == null)
+  (.continue_on_error != true) and .run_defaults_ok and (.dynamic_strategy | not) and (.strategy_matrix | not) and (.uses == null)
   and routing_ok($role; $jobs; $m; $rec; $scope);
 
 # The program of the sub-gate, after `jq -e --arg scope <id>`, copied from github-config check-required-gates.sh.
 def scoped_gate_tail: " '.[$scope] as $s | del(.[$scope]) as $rest | $s.result == \"success\" and ($rest | length) > 0 and (if $s.outputs.applicable == \"true\" then all($rest[]; .result == \"success\") elif $s.outputs.applicable == \"false\" then all($rest[]; .result == \"skipped\") else false end)' <<<\"$NEEDS\"";
+
+# Input: step. A literal gate step as github-config gate_run accepts it: unconditional or always(), not
+# continue-on-error, bash or the default shell, NEEDS set to the tojson of the job's needs, and run exactly $program.
+def gate_step($program):
+  (.if == null or .if == "always()") and (.continue_on_error != true) and (.shell == null or .shell == "bash")
+  and ((.env.NEEDS | type) == "string") and ((.env.NEEDS | gsub("\\s"; "") | ascii_downcase) == "${{tojson(needs)}}")
+  and ((.run | type) == "string") and ((.run | gsub("^\\s+|\\s+$"; "")) == $program);
 
 # Input: a direct need of CI success. A sub-gate is always(), named Tests success, with one scope need that
 # scope_ok proves, and a literal run that checks that scope (C5). Returns {scope, members} or null.
@@ -115,10 +122,7 @@ def subgate($jobs; $m; $rec):
     else ([$j.needs[] | select(scope_ok(.; $jobs; $m; $rec))]) as $scopes
       | if ($scopes | length) != 1 then null
         else $scopes[0] as $s
-          | if any($j.steps[]; (.env.NEEDS | type) == "string"
-                 and ((.env.NEEDS | gsub("\\s"; "") | ascii_downcase) == "${{tojson(needs)}}")
-                 and ((.run | type) == "string")
-                 and ((.run | gsub("^\\s+|\\s+$"; "")) == "jq -e --arg scope \($s)" + scoped_gate_tail))
+          | if $j.run_defaults_ok and any($j.steps[]; gate_step("jq -e --arg scope \($s)" + scoped_gate_tail))
             then {scope: $s, members: ($j.needs - [$s])}
             else null end
         end
@@ -138,7 +142,8 @@ def gate($jobs):
       | $jobs[$id] as $j
       | if $j.if != "always()" then {missing: "CI success must be if: always()"}
         elif $j.continue_on_error == true then {missing: "CI success is continue-on-error"}
-        elif ([$j.steps[] | select((.run | type) == "string") | select(.run | test("all\\(\\.\\[\\]; \\.result == \"success\"\\)"))] | length) == 0
+        elif ($j.run_defaults_ok | not) then {missing: "CI success runs with defaults.run that change the shell or working directory"}
+        elif ([$j.steps[] | select(gate_step("jq -e 'all(.[]; .result == \"success\")' <<<\"$NEEDS\""))] | length) == 0
           then {missing: "CI success does not check that every need succeeded"}
         else {id: $id, needs: $j.needs} end
     end;

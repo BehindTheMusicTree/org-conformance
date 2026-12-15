@@ -10,7 +10,7 @@ Requires `jq`, [mikefarah `yq`](https://github.com/mikefarah/yq), `shellcheck` a
 
 ```bash
 actionlint
-shellcheck ./*.sh tests/*.sh
+shellcheck ./*.sh checks/*.sh tests/*.sh
 ./check-concurrency.sh --config-only
 ./tests/check-concurrency.sh
 ./tests/check-issue-forms.sh

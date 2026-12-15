@@ -33,7 +33,7 @@ if [[ ! -f $manifest && $has_policy == false ]]; then
 fi
 [[ -f $manifest && $has_policy == true ]] || fail "snapshot and rules.json policy must be published together"
 
-# shellcheck disable=SC1091 # sourced by path; checks/policy-pin.sh is linted with shellcheck -x
+# shellcheck disable=SC1091 # sourced by path; checks/policy-pin.sh is linted by the CI shellcheck step
 source "$root/checks/policy-pin.sh"
 reason=$(verify_policy_pin "$rules" "$manifest") || fail "$reason"
 

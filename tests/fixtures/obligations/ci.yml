@@ -45,4 +45,4 @@ jobs:
       - name: Require every job to succeed
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: printf '%s\n' "$NEEDS" | jq -e 'all(.[]; .result == "success")'
+        run: jq -e 'all(.[]; .result == "success")' <<<"$NEEDS"

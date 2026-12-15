@@ -123,6 +123,26 @@ malformed=$(place malformed malformed.yml)
 run_case "malformed YAML, report" 0 "REPORT analysis error:" "$malformed" "$report"
 run_case "malformed YAML, block" 2 "analysis error:" "$malformed" "$block"
 
+# A second YAML document is an analysis error in report mode too, not an evaluator failure
+multi=$(place multi ci.yml)
+printf -- '---\nname: extra\n' >>"$multi/.github/workflows/ci.yml"
+run_case "multi-document YAML, report" 0 "REPORT analysis error:" "$multi" "$report"
+run_case "multi-document YAML, block" 2 "analysis error:" "$multi" "$block"
+
+# Run defaults and working directories change what a proving command does; the gate is refused the same way
+run_case "shell default on the workflow, block" 1 "CI success runs with defaults.run" \
+  "$(target default-shell '.defaults.run.shell = "true {0}"')" "$block"
+run_case "working directory on a proving step, block" 1 "unmet lint:" \
+  "$(target step-directory '.jobs.lint.steps[1].working-directory = "/nonexistent"')" "$block"
+
+# The gate must be the literal github-config program, unconditional and not continue-on-error
+run_case "gate step skipped by if, block" 1 "CI success does not check" \
+  "$(target gate-if '.jobs.ci-success.steps[0].if = "false"')" "$block"
+run_case "gate step continue-on-error, block" 1 "CI success does not check" \
+  "$(target gate-soft '.jobs.ci-success.steps[0].continue-on-error = true')" "$block"
+run_case "gate text under echo, block" 1 "CI success does not check" \
+  "$(target gate-echo '.jobs.ci-success.steps[0].run = "echo " + .jobs.ci-success.steps[0].run')" "$block"
+
 # Consumer evidence (calls-consumer.md, step 6): invalid evidence is ERROR policy in both modes
 policy_n=0
 policy_case() {
