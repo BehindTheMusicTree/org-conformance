@@ -25,7 +25,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - run: shellcheck ./*.sh tests/*.sh
+      - run: shellcheck ./*.sh checks/*.sh tests/*.sh
 
       - run: ./check-concurrency.sh --config-only
 
@@ -36,3 +36,14 @@ jobs:
       - run: ./tests/check-issue-forms.sh
 
       - run: ./check-timeouts.sh --config-only && ./tests/check-timeouts.sh
+
+      - run: ./tests/check-workflow-obligations.sh
+
+      - run: ./tests/check-public-obligations.sh
+
+      - run: ./tests/refresh-public-obligations.sh
+
+      - run: ./check-public-obligations.sh
+        env:
+          GITHUB_API_URL: ${{ github.api_url }}
+          GITHUB_TOKEN: ${{ github.token }}
