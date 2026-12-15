@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "source_sha": "0123456789abcdef0123456789abcdef01234567",
+  "adopted": [{"repo": "agent-config-public", "branch": "main", "mode": "report"}],
+  "records": [{
+    "version": 2, "repo": "agent-config-public", "branch": "main", "mode": "report",
+    "roles": ["lint", "typecheck", "tests", "coverage"],
+    "builds": ["wheel:pkg"],
+    "approved_reusables": [
+      {"repo": "github-workflows", "path": ".github/workflows/pr-route.yml", "refs": ["b6b1f3922b06554dceac5fec7e7e5746b9bf7373"]},
+      {"repo": "github-workflows", "path": ".github/workflows/coverage.yml", "refs": ["54ddd0fd3b2b68b52d5238bab42041d0b6fb502f"]}
+    ]
+  }],
+  "evidence": {
+    "version": 1,
+    "profile": "python",
+    "calls": [
+      {"purpose": "routing", "repo": "github-workflows", "path": ".github/workflows/pr-route.yml", "refs": ["b6b1f3922b06554dceac5fec7e7e5746b9bf7373"], "inputs": []},
+      {"purpose": "coverage-gate", "repo": "github-workflows", "path": ".github/workflows/coverage.yml", "refs": ["54ddd0fd3b2b68b52d5238bab42041d0b6fb502f"], "inputs": [{"name": "report-artifacts", "require": "literal", "links": "coverage"}]}
+    ],
+    "commands": [
+      {"role": "lint", "argv_prefix": ["ruff", "check"], "required_flags": []},
+      {"role": "typecheck", "argv_prefix": ["mypy"], "required_flags": []},
+      {"role": "tests", "argv_prefix": ["pytest"], "required_flags": []},
+      {"role": "coverage", "argv_prefix": ["pytest"], "required_flags": [{"flag": "--cov", "form": "bare"}]}
+    ],
+    "builds": [{"kind": "wheel", "id": "pkg", "argv_prefix": ["uv", "build"], "required_flags": [{"flag": "--out-dir", "form": "id"}]}]
+  }
+}

@@ -1,0 +1,48 @@
+name: CI
+on:
+  pull_request:
+  merge_group:
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: ruff check .
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: mypy .
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: pytest --cov
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-tests
+          path: coverage.xml
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: uv build --wheel --out-dir pkg
+  coverage:
+    needs: [tests]
+    uses: BehindTheMusicTree/github-workflows/.github/workflows/coverage.yml@54ddd0fd3b2b68b52d5238bab42041d0b6fb502f
+    with:
+      report-artifacts: "coverage-*"
+  ci-success:
+    name: CI success
+    if: always()
+    needs: [lint, typecheck, tests, build, coverage]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every job to succeed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: printf '%s\n' "$NEEDS" | jq -e 'all(.[]; .result == "success")'

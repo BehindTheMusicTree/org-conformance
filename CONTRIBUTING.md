@@ -16,9 +16,12 @@ shellcheck ./*.sh tests/*.sh
 ./tests/check-issue-forms.sh
 ./check-timeouts.sh --config-only
 ./tests/check-timeouts.sh
+./tests/check-workflow-obligations.sh
+./tests/check-public-obligations.sh
+./tests/refresh-public-obligations.sh
 ```
 
-A change to a rule comes with a fixture in `tests/` covering both the accepted and the rejected case.
+A change to a rule comes with a fixture in `tests/` covering both the accepted and the rejected case. Fixtures named `exported-*.json` are replaced only byte for byte from a github-config export, never edited by hand.
 
 ## Constraints of the enforced workflow
 
