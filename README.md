@@ -8,7 +8,13 @@ Organization-wide conformance checks of [BehindTheMusicTree](https://github.com/
 
 ### Agent instructions
 
-`AGENTS.md`/`CLAUDE.md` adapters, checked by the agent-config engine pinned in [`rules.json`](rules.json) (`agent_config`).
+[`check-agent-files.sh`](check-agent-files.sh). The root `AGENTS.md` is the only instruction source. Only the files tracked by git are read, so ignored worktrees under `.claude/worktrees` are not reported. The check fails when:
+
+- the root `AGENTS.md` is not a tracked regular file (a link is rejected);
+- a tracked file, at any depth, is named `CLAUDE.md` or `GEMINI.md`, or is under `.claude/`;
+- a tracked file, at any depth, is a Copilot, Cursor, Windsurf or Cline instruction file: `.github/copilot-instructions.md`, `.github/instructions/`, `.cursorrules`, `.cursor/rules/`, `.windsurfrules`, `.windsurf/rules/`, `.clinerules` (file or directory).
+
+The content of `AGENTS.md`, `.agents/rules/` and `.agents/skills/` is not validated. To check a checkout: `./check-agent-files.sh --local <dir> --repo <name>`.
 
 ### Workflow concurrency
 

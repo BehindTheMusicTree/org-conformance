@@ -14,6 +14,7 @@ shellcheck ./*.sh tests/*.sh
 ./check-concurrency.sh --config-only
 ./tests/check-concurrency.sh
 ./tests/check-issue-forms.sh
+./tests/check-agent-files.sh
 ./check-timeouts.sh --config-only
 ./tests/check-timeouts.sh
 ```

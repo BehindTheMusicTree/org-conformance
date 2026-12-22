@@ -22,7 +22,7 @@ chmod +x "$tmp/stub.sh"
 failed=0
 CI_GROUP="\${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}"
 CI_CANCEL="\${{ github.event_name == 'pull_request' }}"
-BASE_RULES='{"release_workflows":["o/w/.github/workflows/release-tag.yml"],"agent_config":{"repo":"o/a","tag":"v1","sha":"0123456789abcdef0123456789abcdef01234567"}}'
+BASE_RULES='{"release_workflows":["o/w/.github/workflows/release-tag.yml"]}'
 rules() { printf '%s\n' "$1" > "$tmp/rules.json"; }
 # exemptions_file <content>: replace the central exemptions file
 exemptions_file() { printf '%s\n' "$1" > "$tmp/exemptions.json"; }
@@ -313,11 +313,9 @@ STUB_FAIL=1 run_case "API failure" 2 "GraphQL request failed" --org
 STUB_EMPTY=1 run_case "an empty repository list fails" 2 "no repositories listed" --org
 run_case "--snapshot without a snapshot" 2 "is not a workflows snapshot" --snapshot "$tmp/absent"
 
-rules '{"release_workflows":["o/w/x.yml@v1"],"agent_config":{"repo":"o/a","tag":"v1","sha":"0123456789abcdef0123456789abcdef01234567"}}'
+rules '{"release_workflows":["o/w/x.yml@v1"]}'
 snapshot
 run_case "release_workflows with @ref" 1 "without @ref" --snapshot "$tmp/snap"
-rules '{"release_workflows":[],"agent_config":{"repo":"o/a","tag":"v1","sha":"v1"}}'
-run_case "agent_config with an invalid sha" 1 "agent_config needs" --config-only
 rules "$BASE_RULES"
 run_case "--config-only skips GitHub" 0 "ok   " --config-only
 exemptions r '[{"workflow":"ci.yml","form":"queue"}]'
