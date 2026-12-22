@@ -58,6 +58,11 @@ for path in CLAUDE.md GEMINI.md .claude/settings.json .github/copilot-instructio
 done
 
 reset
+# Added to the index only: not every filesystem accepts such a name.
+git -C "$tmp/fx" update-index --add --cacheinfo "100644,$(git -C "$tmp/fx" rev-parse :AGENTS.md),"$'\377/CLAUDE.md'
+LC_ALL=en_US.UTF-8 run_case "forbidden path that is not UTF-8" 1 "CLAUDE.md:"
+
+reset
 ln -s .agents "$tmp/fx/.claude"
 git -C "$tmp/fx" add .claude
 run_case ".claude link" 1 "FAIL .claude:"

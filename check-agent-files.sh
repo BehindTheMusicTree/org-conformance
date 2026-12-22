@@ -2,6 +2,8 @@
 # Keep the root AGENTS.md the only instruction source among the files git tracks.
 set -euo pipefail
 shopt -s extglob
+# Match bytes: in a UTF-8 locale a path that is not valid UTF-8 can escape the patterns.
+export LC_ALL=C
 [[ ${1:-} == --local && -d ${2:-} && ${3:-} == --repo && -n ${4:-} && $# == 4 ]] || { echo 'usage: check-agent-files.sh --local <dir> --repo <name>' >&2; exit 2; }
 root=$2 repo=$4
 # A subdirectory of a checkout would list only its own files and could pass wrongly.
