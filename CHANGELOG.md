@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 release-please writes the entries from the conventional commit titles merged into `main`.
 
+## [2.0.0](https://github.com/BehindTheMusicTree/org-conformance/compare/v1.5.0...v2.0.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **conformance:** check agent instruction files locally ([#28](https://github.com/BehindTheMusicTree/org-conformance/issues/28))
+
+### Features
+
+* **conformance:** check agent instruction files locally ([#28](https://github.com/BehindTheMusicTree/org-conformance/issues/28)) ([0b7d0e4](https://github.com/BehindTheMusicTree/org-conformance/commit/0b7d0e4b4514ff1617a2d8eb629f11c5e3790639))
+
 ## [1.5.0](https://github.com/BehindTheMusicTree/org-conformance/compare/v1.4.0...v1.5.0) (2026-12-15)
 
 
