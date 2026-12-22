@@ -10,7 +10,7 @@ failed=0
 run_case() {
   local label=$1 want=$2 needle=$3 dir=${4:-$tmp/fx} out rc=0
   out=$("$project/check-agent-files.sh" --local "$dir" --repo r 2>&1) || rc=$?
-  if [[ "$rc" != "$want" ]] || { [[ -n "$needle" ]] && ! grep -qF -- "$needle" <<<"$out"; }; then
+  if [[ "$rc" != "$want" ]] || { [[ -n "$needle" ]] && ! LC_ALL=C grep -qF -- "$needle" <<<"$out"; }; then
     echo "FAIL $label: exit $rc (want $want), output: $out" >&2
     failed=1
   else
