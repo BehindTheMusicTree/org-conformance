@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Fake curl for the public obligations tests: answers from $FAKE_API/<repo>.code and <repo>.body, logs every
+# call to $FAKE_API/calls, and a <repo>.fail file makes the call fail. It never touches the network.
+set -euo pipefail
+out='' url=''
+echo "$*" >>"$FAKE_API/calls"
+while (($#)); do
+  case $1 in
+    -o) out=$2; shift 2 ;;
+    -w|-H|--retry) shift 2 ;;
+    -*) shift ;;
+    *) url=$1; shift ;;
+  esac
+done
+repo=${url##*/}
+if [[ -f $FAKE_API/$repo.fail ]]; then echo "curl: (6) fake failure" >&2; exit 6; fi
+cp "$FAKE_API/$repo.body" "$out"
+cat "$FAKE_API/$repo.code"

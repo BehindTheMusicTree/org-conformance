@@ -40,6 +40,24 @@ A workflow triggered only by `workflow_call` must not declare workflow-level con
 
 [`check-issue-forms.sh`](check-issue-forms.sh). GitHub replaces the whole organization default folder when a repository has a valid local template or `config.yml` in `.github/ISSUE_TEMPLATE`, so any repository other than `.github` fails on a file there, in `ISSUE_TEMPLATE/` or `docs/ISSUE_TEMPLATE/`, or on `ISSUE_TEMPLATE.md` (root, `docs/` or `.github/`). The `.github` repository must instead keep `bug-report.yml` (type `Bug`, label `needs-triage`), `feature-request.yml` (`Feature`, `needs-triage`), `tracking-issue.yml` (`Task`, `tracking`), `follow-up-action.yml` (`Task`, `follow-up`) as valid single-document YAML forms, and a `config.yml` with `blank_issues_enabled: true`.
 
+### Workflow obligations
+
+[`check-workflow-obligations.sh`](check-workflow-obligations.sh) checks that a pull request keeps the CI obligations its base branch requires, as declared by a snapshot (`--manifest`) published from github-config. The snapshot is trusted only when its SHA-256 digest and source SHA match the `policy` pin in [`rules.json`](rules.json), and the target's `.github/workflows/ci.yml` is read as data: its commands are compared as tokens and never run.
+
+| Input | Report | Block |
+| --- | --- | --- |
+| Invalid pin, manifest, mode, evidence schema or adoption/record mismatch, even with bad YAML | `ERROR policy` / 2 | `ERROR policy` / 2 |
+| Valid manifest, branch not adopted, even with bad YAML | `NOTICE off` / 0 | `NOTICE off` / 0 |
+| Adopted branch, unreadable YAML or unsupported analysis | `REPORT analysis error` / 0 | `analysis error` / 2 |
+| Adopted branch, obligation unmet (for example lint and its edge deleted) | `REPORT unmet lint` / 0 | `unmet lint` / 1 |
+| All required obligations proved | `met` findings / 0 | `met` findings / 0 |
+
+Evidence limits: a call is proved only by a job whose `uses` names the call's repository and path at a ref that both the call and the approved reusables of its record pin. Routing applies to tests only; coverage collection and the coverage gate must be unconditional and needed directly by `CI success`. A coverage input is linked to a collection job that uploads an artifact with a literal name matching `report-artifacts` (an exact name, or a prefix ending in a single `*`). Any other glob character gives an explicit analysis line. A scoped gate is recognized only by its exact text. Environment variables (`env`) at workflow, job or step level are not evaluated, except `NEEDS` on the gate step: a variable that changes what a proving command does, such as `PYTEST_ADDOPTS`, is not detected. The checker reads the target's workflow as data and does not model the runner environment. A `defaults.run` with `shell` or `working-directory` at workflow or job level disqualifies the jobs it applies to; a proving step's `working-directory` disqualifies that step.
+
+Publication: `refresh-public-obligations.sh <github-config checkout>` exports the snapshot twice from a clean checkout whose HEAD is on `origin/main`, checks that it describes that HEAD, and pins it in `rules.json`. It commits and pushes nothing. It needs `GITHUB_API_URL` set (for example `https://api.github.com`); `GITHUB_TOKEN` is optional. [`check-public-obligations.sh`](check-public-obligations.sh) runs on every pull request: the snapshot must match its pin, pass the schema, and name only public BehindTheMusicTree repositories, verified with the GitHub API (a 404 counts as private). No human reviews the snapshot.
+
+Not yet wired: `org-conformance.yml` does not run `check-workflow-obligations.sh` yet. The snapshot and its pin are published together in a later change.
+
 ## Exemptions
 
 Exemptions from the CI concurrency form are central, in [`exemptions.json`](exemptions.json), keyed by repository name. A repository cannot exempt itself: add or remove an entry with a pull request here.
